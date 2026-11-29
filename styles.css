@@ -126,3 +126,6 @@ html{scroll-padding-top:126px}
 @media(max-width:800px){.download-actions>.button-wide{flex-basis:100%}}
 
 .other-translation{margin:14px 0 0;font-size:14px;line-height:1.6}.other-translation a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}.other-translation a:hover{color:var(--navy)}
+
+/* Make room for the home link by using the existing compact navigation. */
+@media(min-width:801px) and (max-width:1100px){.nav-links{display:none}.menu-toggle{display:block}}
