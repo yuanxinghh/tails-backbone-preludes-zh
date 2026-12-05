@@ -12,10 +12,12 @@ using Microsoft.Win32;
 
 public static class PatchCore {
     public const string PayloadName="zzzz_BackboneStories_ChineseFull_P.pak";
-    public const string PayloadHash="c0bf9c5011ca02fad501ef93e76450d01df89466c07b98646cba54ecc8b5af8d";
+    public const string PayloadHash="7918e730e1c0aa45141d6b76007820c84dca6d747ed3caae45492d598e3cb665";
+    public const string LegacyPayloadHash="c0bf9c5011ca02fad501ef93e76450d01df89466c07b98646cba54ecc8b5af8d";
     public static readonly string[] OldNames={"z_BackboneStories_Repair_P.pak","z_BackboneStories_Voices_P.pak","zz_BackboneStories_InteractionFix_P.pak","zzz_BackboneStories_ConfirmText_P.pak",PayloadName};
     public const string EnglishHash="8fb5c6cada21ad767d85fd4b86259424f6e955bf8b8e2f2e379241afb9aa54af";
     public const string ChineseHash="7daa0ac940e56b4c7b853b5b4942d97c6309944f7f64eba0e11bf99ac940e675";
+    static bool PriorHash(string hash){return hash=="4c885bd61e2050b76181da5545f8e0772044c3a5aa18132f0f3f9e0f905b5b67"||hash==LegacyPayloadHash||hash=="de24d02f5fd94723f750e319f7fcb1a69e08f35ba5f3687700112dbf8e99a66e";}
     static string Combine(string root,string rel){return Path.Combine(root,rel.Replace('/',Path.DirectorySeparatorChar));}
     public static string Paks(string root){return Combine(root,"BackboneStories/Content/Paks");}
     public static string Hash(string p){using(var f=File.OpenRead(p))using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(f)).Replace("-","").ToLowerInvariant();}
@@ -43,6 +45,7 @@ public static class PatchCore {
         var dir=Paks(root);var backup=Combine(root,".drdorr-zh-backup");var state=Path.Combine(backup,"state.txt");var target=Path.Combine(dir,PayloadName);
         if(Directory.Exists(backup)){
             if(File.Exists(state)&&File.Exists(target)&&Hash(target)==PayloadHash&&File.ReadAllLines(state).FirstOrDefault()==PayloadHash){status("完整汉化已安装，无需重复安装。");return;}
+            if(File.Exists(state)&&File.Exists(target)&&PriorHash(Hash(target))&&File.ReadAllLines(state).FirstOrDefault()==Hash(target)){Upgrade(root,status);return;}
             throw new Exception("发现已有安装备份。请先使用本程序卸载，或检查 .drdorr-zh-backup，避免覆盖原备份。");
         }
         var temp=Path.Combine(dir,"drdorr-"+Guid.NewGuid().ToString("N")+".tmp");
@@ -74,12 +77,28 @@ public static class PatchCore {
             throw;
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
+    static void Upgrade(string root,Action<string> status){
+        var dir=Paks(root);var backup=Combine(root,".drdorr-zh-backup");var state=Path.Combine(backup,"state.txt");var lines=File.ReadAllLines(state);
+        if(lines.Length==0||!PriorHash(lines[0])||lines.Skip(1).Any(n=>!OldNames.Contains(n))||lines.Skip(1).Distinct().Count()!=lines.Length-1)throw new Exception("旧版安装记录无效。");
+        foreach(var name in lines.Skip(1))if(!File.Exists(Path.Combine(backup,name)))throw new Exception("原始备份缺失："+name);
+        var suffix=Guid.NewGuid().ToString("N");var temp=Path.Combine(dir,"drdorr-upgrade-"+suffix+".tmp");var rollback=Path.Combine(backup,"upgrade-"+suffix+".tmp");var target=Path.Combine(dir,PayloadName);var oldState=File.ReadAllBytes(state);bool replaced=false;
+        try{
+            status("正在更新终端修复，保留原安装备份……");
+            using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream("ChinesePatch"))using(var dst=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){src.CopyTo(dst);dst.Flush(true);}
+            if(Hash(temp)!=PayloadHash)throw new Exception("更新资源校验失败。");
+            File.Replace(temp,target,rollback);replaced=true;
+            if(Hash(target)!=PayloadHash)throw new Exception("更新后校验失败。");
+            File.WriteAllLines(state,new[]{PayloadHash}.Concat(lines.Skip(1)).ToArray(),new UTF8Encoding(false));
+            status("汉化已更新，可以启动游戏。");
+        }catch{if(replaced){File.Copy(rollback,target,true);File.WriteAllBytes(state,oldState);}throw;}
+        finally{if(File.Exists(temp))File.Delete(temp);if(File.Exists(rollback))File.Delete(rollback);}
+    }
     public static void Uninstall(string input,Action<string> status,bool fixture){
         var root=NormalizeRoot(input);ValidateGame(root,fixture);var dir=Paks(root);var backup=Combine(root,".drdorr-zh-backup");var state=Path.Combine(backup,"state.txt");
         if(!File.Exists(state))throw new Exception("此目录没有本安装程序的安装记录。");
-        var lines=File.ReadAllLines(state);if(lines.Length==0||lines[0]!=PayloadHash||lines.Skip(1).Any(n=>!OldNames.Contains(n))||lines.Skip(1).Distinct().Count()!=lines.Length-1)throw new Exception("安装记录不完整，已停止卸载。");
+        var lines=File.ReadAllLines(state);if(lines.Length==0||(lines[0]!=PayloadHash&&!PriorHash(lines[0]))||lines.Skip(1).Any(n=>!OldNames.Contains(n))||lines.Skip(1).Distinct().Count()!=lines.Length-1)throw new Exception("安装记录不完整，已停止卸载。");
         var originals=lines.Skip(1).ToArray();var target=Path.Combine(dir,PayloadName);
-        if(File.Exists(target)&&Hash(target)!=PayloadHash)throw new Exception("完整补丁已被其他文件替换。请先检查该文件，避免卸载时删除其他补丁。");
+        if(File.Exists(target)&&Hash(target)!=lines[0])throw new Exception("完整补丁已被其他文件替换。请先检查该文件，避免卸载时删除其他补丁。");
         foreach(var n in originals){if(!File.Exists(Path.Combine(backup,n)))throw new Exception("备份缺失："+n);if(n!=PayloadName&&File.Exists(Path.Combine(dir,n)))throw new Exception("检测到安装后新增的同名旧补丁，请先移出："+n);}
         status("正在恢复安装前的补丁……");
         var restoreTemp=Path.Combine(backup,"restore-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(restoreTemp);
@@ -100,7 +119,7 @@ public class InstallerForm:Form {
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Text="浣熊硬探2 · 完整汉化安装程序 | dr.Dorr";ClientSize=new Size(680,378);MinimumSize=new Size(696,417);MaximumSize=MinimumSize;StartPosition=FormStartPosition.CenterScreen;Font=new Font("Microsoft YaHei UI",10);BackColor=Color.FromArgb(244,246,250);
         var title=new Label{Text="浣熊硬探2 · 完整汉化补丁",Font=new Font(Font.FontFamily,21,FontStyle.Bold),Location=new Point(28,24),Size=new Size(620,45)};Controls.Add(title);
-        var intro=new Label{Text="Steam Windows · 2026.11.27",Location=new Point(30,83),Size=new Size(620,25)};Controls.Add(intro);
+        var intro=new Label{Text="Steam Windows · 2026.12.05",Location=new Point(30,83),Size=new Size(620,25)};Controls.Add(intro);
         var caption=new Label{Text="游戏安装目录",Location=new Point(30,121),AutoSize=true};Controls.Add(caption);
         folder.SetBounds(30,150,510,30);folder.Text=FindGame();Controls.Add(folder);
         browse.Text="选择目录";browse.SetBounds(552,147,100,34);browse.Click+=(s,e)=>{using(var dialog=new FolderBrowserDialog{Description="选择浣熊硬探2的安装目录",SelectedPath=folder.Text})if(dialog.ShowDialog(this)==DialogResult.OK)folder.Text=dialog.SelectedPath;};Controls.Add(browse);
@@ -108,7 +127,7 @@ public class InstallerForm:Form {
         uninstall.Text="卸载并恢复";uninstall.SetBounds(224,200,160,43);uninstall.Click+=async(s,e)=>await Run(true);Controls.Add(uninstall);
         progress.SetBounds(30,258,620,8);Controls.Add(progress);
         status.Text="安装前请保存并退出游戏。";status.SetBounds(30,277,620,38);Controls.Add(status);
-        const string releaseUrl="https://yuanxinghh.github.io/tails-backbone-preludes-zh/";
+        const string releaseUrl="https://furryscience.net/tails-backbone-preludes-zh/";
         var releaseLink=new LinkLabel{Text="发布页面："+releaseUrl,Location=new Point(30,323),Size=new Size(620,23),Font=new Font(Font.FontFamily,9),LinkArea=new LinkArea(5,releaseUrl.Length)};
         releaseLink.LinkClicked+=(s,e)=>{try{Process.Start(new ProcessStartInfo(releaseUrl){UseShellExecute=true});}catch{MessageBox.Show(this,releaseUrl,"发布页面");}};Controls.Add(releaseLink);
         var note=new Label{Text="反馈：drchenjunpeng@hotmail.com",ForeColor=Color.FromArgb(90,100,118),Location=new Point(30,350),Size=new Size(620,22),Font=new Font(Font.FontFamily,9)};Controls.Add(note);
