@@ -22,6 +22,22 @@ public static class PatchCore {
     public static string Paks(string root){return Combine(root,"BackboneStories/Content/Paks");}
     public static string Hash(string p){using(var f=File.OpenRead(p))using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(f)).Replace("-","").ToLowerInvariant();}
     public static string HashText(string value){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-","").ToLowerInvariant();}
+    public static string BackupSaveDirectory(string source,string root){
+        if(!Directory.Exists(source))return null;
+        var relative=Path.Combine("drDorr-SaveBackups",DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,6),"SaveGames");
+        var destination=Path.Combine(root,relative);CopySaveDirectory(source,destination);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(destination),"还原说明.txt"),"原存档目录："+source+"\r\n保存并退出游戏后，将 SaveGames 内的存档复制回原目录。卸载汉化不会删除这份备份。\r\n",new UTF8Encoding(false));return relative;
+    }
+    static void CopySaveDirectory(string source,string target){
+        if((File.GetAttributes(source)&FileAttributes.ReparsePoint)!=0)throw new Exception("存档目录是链接，请手动备份。");Directory.CreateDirectory(target);
+        foreach(var file in Directory.GetFiles(source))if((File.GetAttributes(file)&FileAttributes.ReparsePoint)==0)File.Copy(file,Path.Combine(target,Path.GetFileName(file)),false);
+        foreach(var directory in Directory.GetDirectories(source))if((File.GetAttributes(directory)&FileAttributes.ReparsePoint)==0)CopySaveDirectory(directory,Path.Combine(target,Path.GetFileName(directory)));
+    }
+    static string WithSaveBackup(string message,string root,bool fixture){
+        if(fixture)return message;
+        try{var location=BackupSaveDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BackboneStories","Saved","SaveGames"),root);return message+(location==null?" 未发现本机存档。":" 存档备份："+location);}
+        catch{return message+" 存档备份未完成，请手动复制原存档目录。";}
+    }
     public static string NormalizeRoot(string input){
         var root=Path.GetFullPath(input.Trim().Trim('"')).TrimEnd(Path.DirectorySeparatorChar);
         if(File.Exists(Combine(root,"BackboneStories-Windows.pak")))root=Path.GetFullPath(Path.Combine(root,"../../.."));
@@ -44,8 +60,8 @@ public static class PatchCore {
         var root=NormalizeRoot(input);ValidateGame(root,fixture);VerifyBundle();
         var dir=Paks(root);var backup=Combine(root,".drdorr-zh-backup");var state=Path.Combine(backup,"state.txt");var target=Path.Combine(dir,PayloadName);
         if(Directory.Exists(backup)){
-            if(File.Exists(state)&&File.Exists(target)&&Hash(target)==PayloadHash&&File.ReadAllLines(state).FirstOrDefault()==PayloadHash){status("完整汉化已安装，无需重复安装。");return;}
-            if(File.Exists(state)&&File.Exists(target)&&PriorHash(Hash(target))&&File.ReadAllLines(state).FirstOrDefault()==Hash(target)){Upgrade(root,status);return;}
+            if(File.Exists(state)&&File.Exists(target)&&Hash(target)==PayloadHash&&File.ReadAllLines(state).FirstOrDefault()==PayloadHash){status(WithSaveBackup("完整汉化已安装。",root,fixture));return;}
+            if(File.Exists(state)&&File.Exists(target)&&PriorHash(Hash(target))&&File.ReadAllLines(state).FirstOrDefault()==Hash(target)){Upgrade(root,status);status(WithSaveBackup("汉化已更新。",root,fixture));return;}
             throw new Exception("发现已有安装备份。请先使用本程序卸载，或检查 .drdorr-zh-backup，避免覆盖原备份。");
         }
         var temp=Path.Combine(dir,"drdorr-"+Guid.NewGuid().ToString("N")+".tmp");
@@ -62,7 +78,7 @@ public static class PatchCore {
             foreach(var n in originals)File.Delete(Path.Combine(dir,n));
             File.Move(temp,target);
             if(Hash(target)!=PayloadHash)throw new Exception("安装结果校验失败。");
-            status("安装完成，可以启动游戏。");
+            status(WithSaveBackup("安装完成，可以启动游戏。",root,fixture));
         }catch{
             if(changed){
                 if(File.Exists(target))File.Delete(target);

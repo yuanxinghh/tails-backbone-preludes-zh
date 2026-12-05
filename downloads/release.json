@@ -1,14 +1,14 @@
 {
   "version": "2026.12.05",
   "filename": "Tails-Preludes-ZH-Setup-2026.12.05.exe",
-  "bytes": 14548992,
-  "size_mb": 14.5,
+  "bytes": 14550016,
+  "size_mb": 14.6,
   "size_mib": 13.9,
-  "sha256": "ed1f2e7a536fb17f6899d9918ef4eb4973e26dc7605be5d9e15c2c5a72320e4b",
+  "sha256": "e6ef1c359fe0c06b32a508f719dbd2691843953e5a48a3beee17455458a42787",
   "zip_filename": "tails-preludes-zh-full-2026.12.05.zip",
-  "zip_bytes": 14422940,
-  "zip_sha256": "74b794c1cf84de7bae04e0f8e70e7781cfaa570025ef4a760185e2bf9595497f",
-  "installer_sha256": "ed1f2e7a536fb17f6899d9918ef4eb4973e26dc7605be5d9e15c2c5a72320e4b",
+  "zip_bytes": 14422760,
+  "zip_sha256": "f0d024b53eb5c3647decb35bff817d02d7a4d515e61cc36180cb2683cdb95235",
+  "installer_sha256": "e6ef1c359fe0c06b32a508f719dbd2691843953e5a48a3beee17455458a42787",
   "pak_hashes": {
     "zzzz_BackboneStories_ChineseFull_P.pak": "7918e730e1c0aa45141d6b76007820c84dca6d747ed3caae45492d598e3cb665"
   },
@@ -16,5 +16,7 @@
   "requires_previous_chinese_patch": false,
   "installer_verified": true,
   "clean_english_install_uninstall_verified": true,
-  "runtime_fully_verified": false
+  "runtime_fully_verified": false,
+  "updated_date": "2026-12-05",
+  "save_backup_path": "游戏目录\\drDorr-SaveBackups\\备份时间\\SaveGames"
 }
